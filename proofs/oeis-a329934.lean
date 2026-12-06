@@ -1,124 +1,61 @@
 import OMAStatements.S_oeis_a329934
 
-open OMA.S_oeis_a329934
+/-
+Suppose term n is at most C log2 n for n at least N. Let A bound the first N terms, s = 4 (C + A + 1)
+and B = 4 C s + A. Every term up to index 2^(4 s) is at most B, and each value occurs at most B times
+among them, since a repeated value v makes the next term at least its count. So the 2^(4 s) - 1 stored
+entries fit into (B + 1) B slots, yet (B + 1) B is below s^4 + 1, which is below 2^(4 s) - 1.
+-/
 
-private theorem term_at (i : ℕ) :
-    term (i+2) = (reverseTerms i).headD 1 := by simp [term]
-
-private theorem term_next (i : ℕ) : term (i+3) = nextValue (reverseTerms i) := by
-  simpa [Nat.add_assoc, reverseTerms] using term_at (i+1)
-
-private theorem entries_bounded {B m : ℕ} (hB : 2 ≤ B)
-    (h : ∀ k : ℕ, k ≤ m+2 → term k ≤ B) :
-    ∀ v ∈ reverseTerms m, v ≤ B := by
-  induction m with
-  | zero => simp [reverseTerms]; omega
-  | succ m ih =>
-    intro v hv
-    rw [reverseTerms, List.mem_cons] at hv
-    rcases hv with rfl | hv
-    · rw [← term_next]
-      exact h _ (by omega)
-    · exact ih (fun k hk => h k (by omega)) v hv
-
-private theorem occurrences_bounded {B m : ℕ} (hB : 2 ≤ B)
-    (h : ∀ k : ℕ, k ≤ m+3 → term k ≤ B) (v : ℕ) :
-    (reverseTerms m).count v ≤ B := by
-  induction m with
-  | zero =>
-    have hm : (reverseTerms 0).count v ≤ (reverseTerms 0).length := List.count_le_length
-    exact hm.trans hB
-  | succ m ih =>
-    by_cases hv : v = nextValue (reverseTerms m)
-    · subst v
-      have ht := h (m+4) (by omega)
-      rw [show m+4 = (m+1)+3 by omega, term_next] at ht
-      change _ ≤ B
-      have he : (reverseTerms (m+1)).headD 0 = nextValue (reverseTerms m) := by
-        simp [reverseTerms]
-      unfold nextValue at ht
-      rw [he] at ht
-      omega
-    · rw [reverseTerms, List.count_cons_of_ne (Ne.symm hv)]
-      exact ih (fun k hk => h k (by omega))
-
-private theorem count_total {B : ℕ} (xs : List ℕ)
-    (hx : ∀ v ∈ xs, v ≤ B) :
-    (∑ v ∈ Finset.range (B+1), xs.count v) = xs.length := by
-  induction xs with
-  | nil => simp
-  | cons a xs ih =>
-    have hm : a ∈ Finset.range (B+1) := Finset.mem_range.mpr (Nat.lt_succ_of_le (hx a (by simp)))
-    rw [List.length_cons, ← ih (fun v hv => hx v (by simp [hv]))]
-    simp only [List.count_cons, beq_iff_eq, Finset.sum_add_distrib]
-    simp [hm, add_comm]
-
-private theorem length_terms (m : ℕ) : (reverseTerms m).length = m+2 := by
-  induction m with
-  | zero => decide
-  | succ m ih => simp [reverseTerms, ih, Nat.add_assoc]
-
-private theorem counting_bound {B m : ℕ} (hB : 2 ≤ B)
-    (h : ∀ k : ℕ, k ≤ m+3 → term k ≤ B) : m+2 ≤ (B+1)*B := by
-  rw [← length_terms, ← count_total _ (entries_bounded hB (fun k hk => h k (by omega)))]
-  calc
-    (∑ v ∈ Finset.range (B+1), (reverseTerms m).count v) ≤
-        ∑ _ ∈ Finset.range (B+1), B :=
-      Finset.sum_le_sum (fun v _ => occurrences_bounded hB h v)
-    _ = (B+1)*B := by simp
-
-private theorem cube_bound (d : ℕ) (hd : 10 ≤ d) : d^3 ≤ 2^d := by
-  obtain ⟨j, rfl⟩ : ∃ j, d = 10+j := ⟨d-10, by omega⟩
-  induction j with
-  | zero => decide
-  | succ j ih =>
-    have h : 4 ≤ 10+j := by omega
-    have hsq : (10+j)^2 ≠ 0 := by positivity
-    have hmul := Nat.mul_le_mul_right ((10+j)^2) h
-    have hx := Nat.mul_le_mul_left (10+j) (by omega : 4 ≤ 10+j)
-    have hn : ((10+j)+1)^3 ≤ 2*(10+j)^3 := by
-      nlinarith [show 0 < 10+j by omega]
-    calc
-      (10+(j+1))^3 = ((10+j)+1)^3 := by rw [Nat.add_assoc]
-      _ ≤ 2*(10+j)^3 := hn
-      _ ≤ 2*2^(10+j) := Nat.mul_le_mul_left 2 (ih (by omega))
-      _ = 2^(10+(j+1)) := by rw [← Nat.add_assoc, pow_succ, Nat.mul_comm]
-
+open OMA.S_oeis_a329934 Finset in
 theorem OMA.disproof : ¬ (type_of% @OMA.S_oeis_a329934.main) := by
-  rintro ⟨C, N, _, h⟩
-  let A := (Finset.range N).sup term + 2
-  let K := C+A+1
-  let d := K^2+11
-  let B := C*d+A
-  let m := 2^d-3
-  have hd : 10 ≤ d := by dsimp [d]; omega
-  have hd1 : 1 ≤ d := by omega
-  have hA : 2 ≤ A := by dsimp [A]; omega
-  have hB : 2 ≤ B := by dsimp [B]; omega
-  have huge := cube_bound d hd
-  have hpow : 3 ≤ 2^d := by
-    exact (by decide : 3 ≤ 2^2).trans (Nat.pow_le_pow_right (by decide) (by omega))
-  have hbound (n : ℕ) (hn : n ≤ m+3) : term n ≤ B := by
-    by_cases hnN : N ≤ n
-    · have hlog : Nat.log 2 n ≤ d := by
-        rw [← Nat.log_pow (by decide : 1 < 2) d]
-        exact Nat.log_mono_right (by dsimp [m] at hn; omega)
-      exact ((h n hnN).trans (Nat.mul_le_mul_left C hlog)).trans (Nat.le_add_right _ _)
-    · have hm : n ∈ Finset.range N := Finset.mem_range.mpr (by omega)
-      have hval : term n ≤ (Finset.range N).sup term := Finset.le_sup hm
-      dsimp [A, B]
+  rintro ⟨C, N, -, h⟩
+  have tn : ∀ i, term (i + 3) = nextValue (reverseTerms i) := fun i => by simp [term, reverseTerms]
+  have len : ∀ m, (reverseTerms m).length = m + 2 := fun m => by induction m <;> simp [reverseTerms, *]
+  set A := (range N).sup term + 2 with hA
+  set s := 4 * (C + A + 1) with hs
+  set B := C * (4 * s) + A with hB
+  have hb : ∀ n ≤ 2 ^ (4 * s), term n ≤ B := fun n hn => by
+    by_cases hN : N ≤ n
+    · have := Nat.mul_le_mul_left C ((Nat.log_mono_right hn).trans (Nat.log_pow one_lt_two _).le)
+      have := h n hN
       omega
-  have hsmall := counting_bound hB hbound
-  have hKd : B+1 ≤ K*d := by
-    have hmul := Nat.mul_le_mul_left (A+1) hd1
-    dsimp [B, K]
-    nlinarith
-  have hprod : (B+1)*B ≤ (K*d)*(K*d) :=
-    Nat.mul_le_mul hKd (by omega)
-  have hstrict : (K*d)*(K*d)+1 < d^3 := by
-    have hd2 : 1 ≤ d^2 := by simpa using Nat.pow_le_pow_left hd1 2
-    have hh := Nat.mul_le_mul_right (d^2) (show K^2+2 ≤ d by dsimp [d]; omega)
-    nlinarith
-  dsimp [m] at hsmall
-  have := hsmall.trans hprod
+    · have := le_sup (f := term) (mem_range.2 (not_le.1 hN))
+      omega
+  have ent : ∀ m, m + 2 ≤ 2 ^ (4 * s) → ∀ v ∈ reverseTerms m, v ≤ B := by
+    intro m
+    induction m with
+    | zero => simp [reverseTerms]; omega
+    | succ m ih =>
+      intro hm v hv
+      rw [reverseTerms, List.mem_cons] at hv
+      rcases hv with rfl | hv
+      · rw [← tn]; exact hb _ (by omega)
+      · exact ih (by omega) v hv
+  have cnt : ∀ m, m + 3 ≤ 2 ^ (4 * s) → ∀ v, (reverseTerms m).count v ≤ B := by
+    intro m
+    induction m with
+    | zero => intro _ v; exact List.count_le_length.trans (by simp [reverseTerms]; omega)
+    | succ m ih =>
+      intro hm v
+      by_cases hv : v = nextValue (reverseTerms m)
+      · have := hb _ (by omega : m + 1 + 3 ≤ _)
+        rw [tn, reverseTerms, ← hv] at this
+        rw [reverseTerms, ← hv]
+        simp only [nextValue, List.headD_cons] at this
+        omega
+      · rw [reverseTerms, List.count_cons_of_ne (Ne.symm hv)]
+        exact ih (by omega) v
+  have e := Nat.lt_two_pow_self (n := s)
+  have := Nat.lt_two_pow_self (n := 4 * s)
+  have f : (s + 1) ^ 4 ≤ 2 ^ (4 * s) := by rw [mul_comm, pow_mul]; exact Nat.pow_le_pow_left e 4
+  have k := List.sum_toFinset_count_eq_length (reverseTerms (2 ^ (4 * s) - 3))
+  rw [len] at k
+  have := (sum_le_card_nsmul _ _ B fun v _ => cnt (2 ^ (4 * s) - 3) (by omega) v).trans
+    (Nat.mul_le_mul_right B (card_le_card (t := range (B + 1)) fun v hv => mem_range.2 (Nat.lt_succ_of_le (ent (2 ^ (4 * s) - 3) (by omega) v (List.mem_toFinset.1 hv)))))
+  rw [card_range] at this
+  have g : B + 1 ≤ s * s := by nlinarith
+  have : s * s * (s * s) + 4 * s ≤ (s + 1) ^ 4 := by ring_nf; omega
+  have := Nat.mul_le_mul g g
+  have := Nat.mul_le_mul_left (B + 1) (by omega : B ≤ B + 1)
   omega
