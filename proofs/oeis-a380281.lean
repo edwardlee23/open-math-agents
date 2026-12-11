@@ -8,32 +8,15 @@ factorial identity, closed by field_simp and ring.
 
 open OMA.S_oeis_a380281 Finset Nat in
 theorem OMA.solution : type_of% @OMA.S_oeis_a380281.main := by
-  have hR : ∀ j, halfRising j = (2 * j)! / (2 ^ j * 2 ^ j * j !) := fun j => by
-    induction j with
-    | zero => simp [halfRising]
-    | succ j ih =>
-      rw [halfRising, prod_range_succ, ← halfRising, ih, show 2 * (j + 1) = 2 * j + 1 + 1 by ring]
-      simp [factorial_succ, pow_succ]
-      field_simp
-      ring
-  have hO : ∀ j, (oddProduct j : ℝ) = (2 * j)! / (2 ^ j * j !) := fun j => by
-    induction j with
-    | zero => simp [oddProduct]
-    | succ j ih =>
-      rw [oddProduct, prod_range_succ, ← oddProduct, cast_mul, ih, show 2 * (j + 1) = 2 * j + 1 + 1 by ring]
-      simp [factorial_succ, pow_succ]
-      field_simp
-      ring
+  have h (j) : (oddProduct j : ℝ) = 2 ^ j * halfRising j := by
+    induction j <;> simp_all [oddProduct, halfRising, prod_range_succ]; ring
+  have g (j) : halfRising j = (2 * j)! / 4 ^ j / j ! := by
+    induction j <;> simp_all [halfRising, prod_range_succ, mul_add, factorial_succ]; field_simp; ring
   intro n
-  have hb : ∀ x : ℝ, (1 + x ^ 2) ^ n = ∑ k ∈ range (n + 1), x ^ (2 * k) * n.choose k := fun x => by
-    rw [add_comm, add_pow]; simp [pow_mul]
-  simp_rw [hb]
-  rw [intervalIntegral.integral_finsetSum (fun k _ => by apply Continuous.intervalIntegrable; fun_prop), mul_sum]
+  simp_rw [add_comm (1:ℝ), add_pow]
+  rw [intervalIntegral.integral_finsetSum fun _ _ => Continuous.intervalIntegrable (by fun_prop) _ _, mul_sum]
   refine sum_congr rfl fun k hk => ?_
-  rw [intervalIntegral.integral_mul_const, integral_pow]
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le (mem_range_succ_iff.1 hk)
-  rw [entry, hR, hR, hO, cast_choose ℝ (by omega : 2 * k + 1 ≤ 2 * (k + d) + 1), cast_choose ℝ (by omega : k ≤ k + d),
-    show 2 * (k + d) + 1 - (2 * k + 1) = 2 * d by omega, show k + d - k = d by omega, show 2 * (k + d + 1) = 2 * (k + d) + 1 + 1 by ring]
-  simp [factorial_succ, pow_add]
+  obtain ⟨d, rfl⟩ := exists_add_of_le (mem_range_succ_iff.1 hk)
+  simp [entry, h, g, cast_choose, mul_add, factorial_succ, integral_pow, ← pow_mul]
   field_simp
   ring
